@@ -1,5 +1,5 @@
 //! The main window: its size is remembered between runs, and saved along with the open tabs.
-use super::{State, hub, scenes, workspace};
+use super::{State, clipboard, hub, scenes, workspace};
 use rsrdp_core::config::{AppConfig, WindowState};
 use rsrdp_platform::paths;
 use rune::{AppSpec, Tx};
@@ -47,13 +47,16 @@ pub fn record(s: &mut State, [x, y, w, h]: [f32; 4], tx: &mut Tx) {
 /// Saves on losing focus too, so that a window that is killed rather than closed is remembered.
 pub fn focus_changed(s: &mut State, focused: bool, tx: &mut Tx) {
     workspace::window_focus(s, focused, tx);
-    if !focused {
+    if focused {
+        clipboard::sync(s);
+    } else {
         save(s);
     }
 }
 
 pub fn close(s: &mut State, _: &mut Tx) {
     save(s);
+    clipboard::discard(s);
 }
 
 /// Writes changes to the profile, leaving the status message alone unless that fails.

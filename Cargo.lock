@@ -3075,6 +3075,7 @@ dependencies = [
  "async-trait",
  "ironrdp-client",
  "ironrdp-cliprdr",
+ "ironrdp-cliprdr-format",
  "ironrdp-connector",
  "ironrdp-core",
  "ironrdp-displaycontrol",

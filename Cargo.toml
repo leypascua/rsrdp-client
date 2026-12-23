@@ -33,6 +33,7 @@ ironrdp-rdpdr-native = { git = "https://github.com/Devolutions/IronRDP", rev = "
 ironrdp-svc = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
 ironrdp-rdpsnd = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
 ironrdp-cliprdr = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-cliprdr-format = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
 ironrdp-tokio = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
 ironrdp-tls = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157", features = ["rustls"] }
 ironrdp-server = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157", default-features = false, features = ["helper", "rustls-ring"] }

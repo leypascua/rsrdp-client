@@ -1,10 +1,24 @@
+//! One clipboard shared by this computer and every session.
+mod fetch;
+mod formats;
+mod owner;
+mod relay;
+
+pub use fetch::{Copied, Listener, RemoteFiles};
+pub use formats::Clip;
+pub use owner::publish;
+
 use super::Input;
 use ironrdp_cliprdr::{
-    backend::{ClipboardMessage::*, CliprdrBackend, CliprdrBackendFactory},
+    backend::{ClipboardMessage, CliprdrBackend, CliprdrBackendFactory},
     pdu::*,
 };
+use owner::Owner;
 use parking_lot::Mutex;
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::Arc,
+};
 use uuid::Uuid;
 
 pub type SharedHub = Arc<Mutex<ClipboardHub>>;
@@ -12,24 +26,18 @@ pub type SharedHub = Arc<Mutex<ClipboardHub>>;
 #[derive(Default)]
 pub struct ClipboardHub {
     peers: HashMap<Uuid, Input>,
-    source: Option<Uuid>,
-    files: Option<Snapshot>,
-    locks: HashMap<(Uuid, u32), Snapshot>,
-    pending: HashMap<(Uuid, u32), Request>,
-    formats: HashMap<Uuid, Uuid>,
+    file_capable: HashSet<Uuid>,
+    /// The local clipboard as last given to the sessions.
+    local: Option<Clip>,
+    owner: Owner,
+    asks: HashMap<Uuid, VecDeque<(ClipboardFormatId, relay::Waiter)>>,
+    locks: HashMap<(Uuid, u32), relay::Files>,
+    pending: HashMap<(Uuid, u32), relay::Request>,
     next: u32,
+    /// Counts copies, to tell whether one being fetched is still current.
+    copies: u64,
+    listener: Option<Listener>,
     pub transferred: u64,
-}
-
-#[derive(Clone, Copy)]
-struct Snapshot {
-    source: Uuid,
-    lock: u32,
-}
-struct Request {
-    target: Uuid,
-    stream: u32,
-    limit: usize,
 }
 
 #[derive(Clone)]
@@ -55,56 +63,59 @@ impl ClipboardHub {
     }
     pub fn leave(&mut self, id: Uuid) {
         self.peers.remove(&id);
-        if self.source == Some(id) {
-            self.source = None;
-            self.files = None;
+        self.file_capable.remove(&id);
+        self.asks.remove(&id);
+        if matches!(self.owner, Owner::Session { id: owner, .. } | Owner::Files { id: owner, .. } if owner == id) {
+            self.owner = Owner::Nobody;
         }
-        self.locks.retain(|(peer, _), snapshot| *peer != id && snapshot.source != id);
-        self.formats.retain(|src, dst| *src != id && *dst != id);
-        self.pending.retain(|(src, _), request| *src != id && request.target != id);
+        self.locks.retain(|(peer, _), files| {
+            *peer != id && !matches!(files, relay::Files::Session { source, .. } if *source == id)
+        });
+        self.pending.retain(|(source, _), _| *source != id);
     }
-    fn snapshot(&self, target: Uuid, lock: Option<u32>) -> Option<Snapshot> {
-        match lock {
-            Some(lock) => self.locks.get(&(target, lock)).copied(),
-            None => self.files,
-        }
+    pub fn has_peers(&self) -> bool {
+        !self.peers.is_empty()
     }
-    fn request(&mut self, target: Uuid, mut req: FileContentsRequest) {
-        let stream = req.stream_id;
-        let Some(snapshot) = self.snapshot(target, req.data_id) else { return self.reject(target, stream) };
-        let limit = req.requested_size as usize;
-        let busy = self.pending.values().filter(|r| r.target == target).count() >= 8;
-        if limit > 4 * 1024 * 1024 || busy || snapshot.source == target {
-            return self.reject(target, stream);
-        }
-        let Some(sender) = self.peers.get(&snapshot.source) else { return self.reject(target, stream) };
-        self.next = self.next.wrapping_add(1);
-        let key = (snapshot.source, self.next);
-        if self.pending.contains_key(&key) {
-            return self.reject(target, stream);
-        }
-        req.data_id = Some(snapshot.lock);
-        req.stream_id = self.next;
-        if sender.send_clipboard(SendFileContentsRequest(req)).is_err() {
-            return self.reject(target, stream);
-        }
-        self.pending.insert(key, Request { target, stream, limit });
+    /// Hears of what the sessions copy.
+    pub fn watch(&mut self, listener: Listener) {
+        self.listener = Some(listener);
     }
-    fn reject(&self, target: Uuid, stream: u32) {
+    /// Whether the sessions were last given this local clipboard.
+    pub fn is_current(&self, clip: &Clip) -> bool {
+        self.local.as_ref() == Some(clip)
+    }
+    /// The local clipboard was replaced with a session's copy, so whatever it holds next is new.
+    pub fn wrote_local(&mut self) {
+        self.local = None;
+    }
+
+    fn send(&self, target: Uuid, message: ClipboardMessage) {
         if let Some(sender) = self.peers.get(&target) {
-            let _ = sender.send_clipboard(SendFileContentsResponse(FileContentsResponse::new_error(stream)));
+            let _ = sender.send_clipboard(message);
         }
     }
-    fn respond(&mut self, source: Uuid, r: FileContentsResponse<'_>) {
-        let Some(req) = self.pending.remove(&(source, r.stream_id())) else { return };
-        if r.is_error() || r.data().len() > req.limit {
-            return self.reject(req.target, req.stream);
+
+    fn session_copied(&mut self, source: Uuid, formats: &[ClipboardFormat]) -> Option<(Listener, u64)> {
+        self.owner = Owner::Session { id: source, formats: formats.to_vec() };
+        self.copies += 1;
+        self.broadcast(Some(source));
+        Some((self.listener.clone()?, self.copies))
+    }
+
+    /// A session copied files: asks it for their names.
+    fn request_file_list(&mut self, source: Uuid, format: ClipboardFormatId) {
+        self.owner = Owner::Session { id: source, formats: Vec::new() };
+        self.copies += 1;
+        self.send(source, ClipboardMessage::SendInitiatePaste(format));
+    }
+
+    fn files_copied(&mut self, source: Uuid, list: &[FileDescriptor], lock: Option<u32>) -> Option<Listener> {
+        if !matches!(self.owner, Owner::Session { id, .. } if id == source) {
+            return None;
         }
-        let Some(sender) = self.peers.get(&req.target) else { return };
-        let response = FileContentsResponse::new_data_response(req.stream, r.data().to_vec());
-        if sender.send_clipboard(SendFileContentsResponse(response)).is_ok() {
-            self.transferred = self.transferred.saturating_add(r.data().len() as u64);
-        }
+        self.owner = Owner::Files { id: source, lock, list: list.to_vec() };
+        self.broadcast(Some(source));
+        self.listener.clone()
     }
 }
 
@@ -120,79 +131,52 @@ impl CliprdrBackend for Endpoint {
             | F::CAN_LOCK_CLIPDATA
             | F::HUGE_FILE_SUPPORT_ENABLED
     }
-    fn on_ready(&mut self) {}
-    fn on_process_negotiated_capabilities(&mut self, _: ClipboardGeneralCapabilityFlags) {}
-    fn on_request_format_list(&mut self) {
-        if let Some(sender) = self.hub.lock().peers.get(&self.id) {
-            let _ = sender.send_clipboard(SendInitiateCopy(vec![]));
+    fn on_ready(&mut self) {
+        self.hub.lock().announce(self.id);
+    }
+    fn on_process_negotiated_capabilities(&mut self, flags: ClipboardGeneralCapabilityFlags) {
+        if flags.contains(ClipboardGeneralCapabilityFlags::STREAM_FILECLIP_ENABLED) {
+            self.hub.lock().file_capable.insert(self.id);
         }
+    }
+    fn on_request_format_list(&mut self) {
+        let hub = self.hub.lock();
+        hub.send(self.id, ClipboardMessage::SendInitiateCopy(hub.formats_for(self.id)));
     }
     fn on_remote_copy(&mut self, formats: &[ClipboardFormat]) {
-        let mut hub = self.hub.lock();
-        hub.source = Some(self.id);
-        hub.files = None;
-        if let Some(format) = formats.iter().find(|f| f.name().is_some_and(|n| n.value() == "FileGroupDescriptorW")) {
-            if let Some(sender) = hub.peers.get(&self.id) {
-                let _ = sender.send_clipboard(SendInitiatePaste(format.id()));
-            }
+        if let Some(list) = formats.iter().find(|f| f.name() == Some(&ClipboardFormatName::FILE_LIST)) {
+            return self.hub.lock().request_file_list(self.id, list.id());
+        }
+        if formats.is_empty() {
             return;
         }
-        for (&id, sender) in &hub.peers {
-            if id != self.id {
-                let _ = sender.send_clipboard(SendInitiateCopy(formats.to_vec()));
-            }
+        let wanted = self.hub.lock().session_copied(self.id, formats);
+        if let Some((listener, copy)) = wanted {
+            fetch::data(self.hub.clone(), self.id, formats.to_vec(), copy, listener);
         }
     }
-    fn on_format_data_request(&mut self, r: FormatDataRequest) {
-        let mut hub = self.hub.lock();
-        if let Some(src) = hub.source
-            && src != self.id
-            && !hub.formats.contains_key(&src)
-            && let Some(sender) = hub.peers.get(&src)
-            && sender.send_clipboard(SendInitiatePaste(r.format)).is_ok()
-        {
-            hub.formats.insert(src, self.id);
-            return;
-        }
-        if let Some(sender) = hub.peers.get(&self.id) {
-            let _ = sender.send_clipboard(SendFormatData(OwnedFormatDataResponse::new_error()));
-        }
+    fn on_format_data_request(&mut self, request: FormatDataRequest) {
+        self.hub.lock().paste(self.id, request.format);
     }
-    fn on_format_data_response(&mut self, r: FormatDataResponse<'_>) {
-        let mut hub = self.hub.lock();
-        let Some(target) = hub.formats.remove(&self.id) else { return };
-        let Some(sender) = hub.peers.get(&target) else { return };
-        let response = if r.is_error() {
-            OwnedFormatDataResponse::new_error()
-        } else {
-            OwnedFormatDataResponse::new_data(r.data().to_vec())
-        };
-        let _ = sender.send_clipboard(SendFormatData(response));
+    fn on_format_data_response(&mut self, response: FormatDataResponse<'_>) {
+        let data = (!response.is_error()).then(|| response.data().to_vec());
+        self.hub.lock().answer(self.id, data);
     }
     fn on_remote_file_list(&mut self, files: &[FileDescriptor], lock: Option<u32>) {
-        let Some(lock) = lock else { return };
-        let mut hub = self.hub.lock();
-        if hub.source != Some(self.id) {
-            return;
-        }
-        hub.files = Some(Snapshot { source: self.id, lock });
-        for (&id, sender) in &hub.peers {
-            if id != self.id {
-                let _ = sender.send_clipboard(SendInitiateFileCopy(files.to_vec()));
-            }
+        let listener = self.hub.lock().files_copied(self.id, files, lock);
+        if let Some(listener) = listener {
+            let hub = self.hub.clone();
+            listener(Copied::Files(RemoteFiles { hub, source: self.id, lock, list: files.to_vec() }));
         }
     }
-    fn on_file_contents_request(&mut self, req: FileContentsRequest) {
-        self.hub.lock().request(self.id, req);
+    fn on_file_contents_request(&mut self, request: FileContentsRequest) {
+        relay::contents(&self.hub, self.id, request);
     }
-    fn on_file_contents_response(&mut self, r: FileContentsResponse<'_>) {
-        self.hub.lock().respond(self.id, r);
+    fn on_file_contents_response(&mut self, response: FileContentsResponse<'_>) {
+        self.hub.lock().respond(self.id, response);
     }
     fn on_lock(&mut self, id: LockDataId) {
-        let mut hub = self.hub.lock();
-        if let Some(snapshot) = hub.files {
-            hub.locks.insert((self.id, id.0), snapshot);
-        }
+        self.hub.lock().lock_files(self.id, id.0);
     }
     fn on_unlock(&mut self, id: LockDataId) {
         self.hub.lock().locks.remove(&(self.id, id.0));

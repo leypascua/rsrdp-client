@@ -26,7 +26,7 @@ pub struct Desktop {
     keyboard: Option<Uuid>,
     /// The session whose desktop element is under the pointer.
     hovered: Option<Uuid>,
-    in_background: bool,
+    pub in_background: bool,
     pub fullscreen: bool,
     reveal: bool,
     pub sessions: BTreeMap<Uuid, Session>,

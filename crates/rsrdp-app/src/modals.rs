@@ -167,7 +167,8 @@ fn login(s: &State) -> El {
 
 fn sign_in_options(s: &State) -> El {
     let remember = switch("remember", "Remember password", s.remember, |s| s.remember = !s.remember);
-    col().gap(2.).child(remember).child(direct_copy(s))
+    let options = col().gap(2.).child(remember);
+    if cfg!(windows) { options.child(direct_copy(s)) } else { options }
 }
 
 fn direct_copy(s: &State) -> El {
@@ -195,8 +196,10 @@ fn options(s: &State) -> El {
         .child(switch("toggle-clipboard", "Share the clipboard", m.enable_clipboard, toggle_clipboard))
         .child(switch("toggle-drive", "Shared transfer drive", m.mount_transfer_bridge, toggle_drive))
         .child(switch("toggle-local", LOCAL_DRIVES, m.share_local_drives, toggle_local))
-        .child(direct_copy(s))
         .child(button("resolution", &format!("Resolution: {}", resolution_name(m.scaling)), resolution));
+    if cfg!(windows) {
+        list = list.child(direct_copy(s));
+    }
     if m.remember_password {
         list = list.child(button("forget", "Forget saved password", forget));
     }

@@ -1,3 +1,4 @@
+mod clipboard;
 mod connection;
 pub use connection::attach;
 mod hub;
@@ -43,7 +44,12 @@ struct Failure {
 pub struct State {
     remember: bool,
     hub: rsrdp_rdp::clipboard::SharedHub,
+    /// Windows only: the session copies to and from other sessions rather than this computer.
     direct: bool,
+    /// A session's copy waiting for the window to have focus, to go on the local clipboard.
+    unwritten: Option<rune::ClipboardOffer>,
+    /// Where files copied in a session are received.
+    staging: Option<PathBuf>,
     desktop: workspace::Desktop,
     handle: Option<rune::AppHandle<State>>,
     challenge: Option<connection::Challenge>,
@@ -140,6 +146,7 @@ impl State {
         }
         if let Some(dirs) = dirs {
             self.load(dirs.config);
+            clipboard::start(self);
             self.resume();
         }
     }
@@ -158,6 +165,7 @@ pub fn app_at(window: Option<WindowState>) -> App<State> {
     let app = App::new(window::spec(window)).srgb_blend(true).app_id("rsrdp-client");
     let app = app.maximized(window.is_some_and(|w| w.maximized));
     let app = app.on_focus(window::focus_changed).on_close(window::close).on_quit(window::close);
+    let app = if cfg!(windows) { app } else { app.on_clipboard_change(clipboard::changed) };
     let handle = app.handle();
     let ui = handle.clone();
     app.init(move || State { handle: Some(ui.clone()), ..State::default() }).on_ready(move |_| {

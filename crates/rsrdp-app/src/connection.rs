@@ -1,5 +1,5 @@
 //! Opening a session: sign-in, the network thread, certificate prompts and how it ends.
-use super::{Failure, Panel, State, tabs, workspace::Session};
+use super::{Failure, Panel, State, clipboard, tabs, workspace::Session};
 use rsrdp_core::{
     certs::{KnownHostsStore, Trust, fingerprint},
     config::MachineProfile,
@@ -162,7 +162,8 @@ fn prepare(s: &mut State, m: &mut MachineProfile, secret: Secret) -> Option<Job>
     let viewports = session.viewport.subscribe();
     let frames = Frames::new(m.id, &session);
     s.desktop.sessions.insert(m.id, session);
-    let peer = (s.direct && m.enable_clipboard).then(|| rdp::clipboard::Endpoint { id: m.id, hub: s.hub.clone() });
+    let shared = m.enable_clipboard && (s.direct || !cfg!(windows));
+    let peer = shared.then(|| rdp::clipboard::Endpoint { id: m.id, hub: s.hub.clone() });
     let known_hosts = file.with_file_name("known_hosts.toml");
     Some(Job { ui, machine: m.clone(), secret, known_hosts, peer, viewports, frames })
 }
@@ -228,6 +229,7 @@ fn connected(s: &mut State, id: Uuid) {
     if let Some(session) = s.desktop.sessions.get_mut(&id) {
         session.connected = true;
         tabs::open(s, id);
+        clipboard::sync(s);
     }
 }
 

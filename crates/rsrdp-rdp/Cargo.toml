@@ -26,6 +26,7 @@ ironrdp-displaycontrol.workspace = true
 ironrdp-rdpdr.workspace = true
 ironrdp-rdpsnd.workspace = true
 ironrdp-cliprdr.workspace = true
+ironrdp-cliprdr-format.workspace = true
 tokio.workspace = true
 anyhow.workspace = true
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring","tls12"] }

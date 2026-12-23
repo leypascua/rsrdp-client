@@ -38,3 +38,22 @@ fn keyring_round_trip() {
     credentials::forget(id).unwrap();
     assert!(credentials::load(id).is_err());
 }
+
+#[test]
+#[cfg(unix)]
+fn copied_folders_are_listed_read_and_recreated() {
+    use rsrdp_platform::clipboard_files::{create_file, list, read_range};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("docs");
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::write(root.join("sub/a.txt"), b"abcdef").unwrap();
+    std::fs::write(root.join("bad:name"), b"x").unwrap();
+    std::fs::write(root.join("x".repeat(255)), b"x").unwrap();
+    std::os::unix::fs::symlink(dir.path(), root.join("loop")).unwrap();
+    let found = list(std::slice::from_ref(&root));
+    let names: Vec<_> = found.iter().map(|e| (e.parent.as_deref(), e.name.as_str())).collect();
+    assert_eq!(names, [(None, "docs"), (Some("docs"), "sub"), (Some("docs\\sub"), "a.txt")]);
+    assert_eq!(read_range(&found[2].path, 4, 64).unwrap(), b"ef");
+    assert!(create_file(dir.path(), &["..", "escape"]).is_err());
+    assert!(create_file(dir.path(), &["docs", "sub", "a.txt"]).is_err(), "nothing is overwritten");
+}

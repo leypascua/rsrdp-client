@@ -59,6 +59,15 @@ If you chose **Deny** and want to be asked again:
 flatpak permission-remove gnome shortcuts-inhibitor rsrdp-client.desktop
 ```
 
+## Copy and paste
+
+With **Share the clipboard** on, text, formatted text (HTML), images, files and folders copy and paste between this computer and the remote desktop, and between remote desktops, as in `mstsc`.
+
+On Linux:
+
+- GNOME only lets the focused window use the clipboard, so rsrdp reads what you copied when you switch back to it.
+- Files copied on the remote computer are downloaded when you paste them, so a large paste takes a while to start. The status bar shows that they are being received. They are kept under `~/.cache/rsrdp-client/clipboard` until rsrdp is closed.
+
 ## Explore the UI without a server
 
 ```sh

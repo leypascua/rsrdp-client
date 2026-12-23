@@ -96,6 +96,7 @@ fn trusting(m: &MachineProfile, cert: Vec<u8>) -> Config {
     rsrdp_rdp::settings(m, "test".into(), verify, view).unwrap()
 }
 
+mod clipboard;
 mod nla;
 mod resize;
 mod transfer;
