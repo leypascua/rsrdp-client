@@ -1,5 +1,8 @@
 //! Forwards local keyboard and mouse input to the remote session under it.
-use super::{State, workspace};
+use super::{
+    State,
+    workspace::{self, Locks},
+};
 use rsrdp_core::scaling::Fit;
 use rsrdp_rdp::input::{MouseButton, MousePosition, Operation, Operation::*, Scancode, WheelRotations};
 use rune::{Drag, El, Phase, PhysicalInput, PhysicalKeyCode, PointerButton, Tx, WheelEvent};
@@ -86,8 +89,37 @@ pub fn rotations(pending: &mut f32, is_vertical: bool) -> Option<Operation> {
 }
 
 fn scancode(key: PhysicalKeyCode) -> Option<Scancode> {
-    let code = to_win32_scancode(PhysicalKey::Code(key))?;
-    Some(Scancode::from_u16(u16::try_from(code).ok()?))
+    match key {
+        // Rune gives the codes Windows uses internally, which RDP reads differently.
+        PhysicalKeyCode::NumLock => Some(Scancode::from_u8(false, 0x45)),
+        // Pause is a key sequence in RDP; its bare code would toggle NumLock.
+        PhysicalKeyCode::Pause => None,
+        _ => {
+            let code = to_win32_scancode(PhysicalKey::Code(key))?;
+            Some(Scancode::from_u16(u16::try_from(code).ok()?))
+        }
+    }
+}
+
+fn is_lock(key: PhysicalKeyCode) -> bool {
+    use PhysicalKeyCode::{CapsLock, NumLock, ScrollLock};
+    matches!(key, CapsLock | NumLock | ScrollLock)
+}
+
+/// Passes a key on, first making sure the server has the same lock keys on as this computer.
+fn forward(s: &mut State, id: Uuid, key: PhysicalKeyCode, pressed: bool, tx: &mut Tx) -> bool {
+    let Some(code) = scancode(key) else { return false };
+    let Some(session) = s.desktop.sessions.get_mut(&id) else { return true };
+    if pressed {
+        let state = tx.key_modifier_state();
+        session.sync_locks(Locks { scroll: state.scroll_lock(), num: state.num_lock(), caps: state.caps_lock() });
+    }
+    session.send(vec![if pressed { KeyPressed(code) } else { KeyReleased(code) }]);
+    // This computer's state may not show the toggle yet, so the next key checks again.
+    if pressed && is_lock(key) {
+        session.forget_locks();
+    }
+    true
 }
 
 fn key(s: &mut State, id: Uuid, event: &PhysicalInput, tx: &mut Tx) -> bool {
@@ -99,9 +131,7 @@ fn key(s: &mut State, id: Uuid, event: &PhysicalInput, tx: &mut Tx) -> bool {
             if *pressed && stays_local(s, id, *key) {
                 return false;
             }
-            let Some(code) = scancode(*key) else { return false };
-            send(s, id, vec![if *pressed { KeyPressed(code) } else { KeyReleased(code) }]);
-            true
+            forward(s, id, *key, *pressed, tx)
         }
         PhysicalInput::FocusLost => {
             release(s, id);
@@ -144,6 +174,16 @@ fn extended_keys_keep_their_prefix() {
     assert_eq!(scancode(PhysicalKeyCode::KeyA), Some(Scancode::from_u16(0x1e)));
     assert_eq!(scancode(PhysicalKeyCode::ArrowLeft), Some(Scancode::from_u16(0xe04b)));
     assert_eq!(scancode(PhysicalKeyCode::SuperLeft), Some(Scancode::from_u16(0xe05b)));
+}
+
+#[test]
+fn lock_and_numpad_keys_use_the_rdp_codes() {
+    use PhysicalKeyCode::*;
+    assert_eq!(scancode(NumLock), Some(Scancode::from_u8(false, 0x45)));
+    assert_eq!(scancode(Pause), None);
+    assert_eq!(scancode(Numpad4), Some(Scancode::from_u8(false, 0x4b)));
+    assert_eq!(scancode(NumpadDivide), Some(Scancode::from_u8(true, 0x35)));
+    assert_eq!(scancode(NumpadEnter), Some(Scancode::from_u8(true, 0x1c)));
 }
 
 #[test]

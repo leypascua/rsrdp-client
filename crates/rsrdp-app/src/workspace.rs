@@ -10,7 +10,7 @@ use rsrdp_platform::{
 };
 use rsrdp_rdp::{
     Command, Input, Screen, Viewport,
-    input::{Database, Operation, Operation::*, Scancode},
+    input::{Database, Operation, Operation::*, Scancode, synchronize_event},
 };
 use rune::{Color, Cx, El, Phase, Pixels, SurfaceFit, Tx, col, el, row, spacer};
 use std::{collections::BTreeMap, sync::Arc};
@@ -36,6 +36,14 @@ pub struct Desktop {
     ratio: f32,
 }
 
+/// Which lock keys are on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Locks {
+    pub scroll: bool,
+    pub num: bool,
+    pub caps: bool,
+}
+
 pub struct Session {
     pub folders: Vec<(String, bool)>,
     pub dynamic: bool,
@@ -47,6 +55,8 @@ pub struct Session {
     pub screen: Arc<parking_lot::Mutex<Screen>>,
     pub viewport: watch::Sender<Option<Viewport>>,
     keys: Database,
+    /// The lock keys the server was last told about, if that still holds.
+    locks: Option<Locks>,
     wheel: (f32, f32),
     pub connected: bool,
 }
@@ -65,6 +75,7 @@ impl Session {
             screen: Arc::default(),
             viewport: watch::Sender::new(None),
             keys: Database::new(),
+            locks: None,
             wheel: (0., 0.),
             connected: false,
         }
@@ -94,9 +105,25 @@ impl Session {
         self.send(ops.into_iter().flatten().collect());
     }
     pub fn release(&mut self) {
+        self.forget_locks();
         if let Some(input) = &self.input {
             let _ = input.try_send(Command::FastPath(self.keys.release_all()));
         }
+    }
+    /// Turns the server's lock keys on or off to match, unless it already does.
+    /// The server also releases every held key when told, so only changes are sent.
+    pub fn sync_locks(&mut self, locks: Locks) {
+        if self.locks == Some(locks) {
+            return;
+        }
+        let Some(input) = &self.input else { return };
+        let event = synchronize_event(locks.scroll, locks.num, locks.caps, false);
+        if input.try_send(Command::FastPath([event].into_iter().collect())).is_ok() {
+            self.locks = Some(locks);
+        }
+    }
+    pub fn forget_locks(&mut self) {
+        self.locks = None;
     }
     fn chord(&mut self, codes: &[u16]) {
         let codes = codes.iter().map(|&c| Scancode::from_u16(c));

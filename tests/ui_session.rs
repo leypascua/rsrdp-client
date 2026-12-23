@@ -4,7 +4,7 @@ use ironrdp_server::*;
 use rsrdp_app::{State, app};
 use rsrdp_core::config::MachineProfile;
 use rsrdp_rdp::{Event, Input, Viewport};
-use rune::{Env, Mods, PhysicalInput, PhysicalKeyCode, Runtime, WheelEvent};
+use rune::{Env, KeyModifierState, Mods, PhysicalInput, PhysicalKeyCode, Runtime, WheelEvent};
 use std::time::Instant;
 use std::{sync::Arc, sync::mpsc, time::Duration};
 use tokio::{
@@ -165,6 +165,24 @@ fn mouse(rt: &mut Runtime<State>, events: &mpsc::Receiver<String>, (x, y): (f32,
 fn key(rt: &mut Runtime<State>, key: PhysicalKeyCode, pressed: bool) {
     let mods = Mods::default();
     rt.physical_input(PhysicalInput::Key { key, mods, pressed, repeat: false, text: None, consumed_mods: mods });
+}
+
+#[test]
+fn lock_keys_follow_this_computer() {
+    let (input, events) = session();
+    let mut rt = app().headless_runtime((1440., 900.), Env::new(false, 1.));
+    rsrdp_app::split_scene(&mut rt.state);
+    let id = Uuid::from_u128(10);
+    rsrdp_app::attach(&mut rt.state, id, input);
+    rt.frame(0.);
+    click(&mut rt, &format!("desktop/{id}"));
+    rt.set_key_modifier_state(KeyModifierState::default().with_num_lock(true));
+    key(&mut rt, PhysicalKeyCode::Numpad4, true);
+    expect(&mut rt, &events, "Synchronize(SynchronizeFlags(NUM_LOCK))");
+    expect(&mut rt, &events, "Pressed { code: 75, extended: false,");
+    rt.set_key_modifier_state(KeyModifierState::default());
+    key(&mut rt, PhysicalKeyCode::Numpad6, true);
+    expect(&mut rt, &events, "Synchronize(SynchronizeFlags(0x0))");
 }
 
 #[test]
@@ -329,7 +347,8 @@ fn leaving_releases_held_keys(rt: &mut Runtime<State>, events: &mpsc::Receiver<S
     key(rt, PhysicalKeyCode::SuperLeft, true);
     key(rt, PhysicalKeyCode::KeyA, true);
     rt.frame(0.016);
-    let next = events.recv_timeout(Duration::from_secs(3)).unwrap();
+    let mut next = std::iter::from_fn(|| events.recv_timeout(Duration::from_secs(3)).ok());
+    let next = next.find(|event| !event.starts_with("Synchronize")).unwrap();
     assert!(next.contains("Pressed { code: 30,"), "Super was forwarded: {next}");
     key(rt, PhysicalKeyCode::KeyA, false);
 }
