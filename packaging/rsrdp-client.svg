@@ -1,13 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="face" gradientUnits="userSpaceOnUse" x1="0" y1="24" x2="0" y2="240">
       <stop offset="0" stop-color="#e2602f"/>
       <stop offset="1" stop-color="#b9381b"/>
     </linearGradient>
   </defs>
-  <circle cx="128" cy="128" r="120" fill="url(#face)"/>
-  <g fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M70 108L108 146L70 184"/>
-    <path d="M186 72L148 110L186 148"/>
+  <g fill="none" stroke="url(#face)" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="22" d="M50 74L72 122M206 74L184 122"/>
+    <path stroke-width="14" d="M108 70L112 94M148 70L144 94"/>
+    <path stroke-width="16" d="M60 148L22 142L11 170M62 174L30 182L20 212M84 196L58 212L56 236"/>
+    <path stroke-width="16" d="M196 148L234 142L245 170M194 174L226 182L236 212M172 196L198 212L200 236"/>
+  </g>
+  <g fill="url(#face)">
+    <path d="M52 62L77.6 36.9A36 36 0 1 1 43.8 24.5Z"/>
+    <path d="M204 62L178.4 36.9A36 36 0 1 0 212.2 24.5Z"/>
+    <circle cx="107" cy="68" r="13"/>
+    <circle cx="149" cy="68" r="13"/>
+    <ellipse cx="128" cy="150" rx="88" ry="66"/>
+  </g>
+  <g fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M82 134L113 164L82 195"/>
+    <path d="M174 105L143 136L174 166"/>
   </g>
 </svg>
