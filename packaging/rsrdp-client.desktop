@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=rsrdp
+Comment=Remote Desktop client
+Exec=rsrdp-client
+Icon=rsrdp-client
+Terminal=false
+Categories=Network;RemoteAccess;

@@ -1,0 +1,42 @@
+[package]
+name = "rsrdp-rdp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ironrdp-core.workspace = true
+parking_lot.workspace = true
+ironrdp-client = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157", features = ["rustls","rdpdr","clipboard","native-sspi"] }
+ironrdp-tls.workspace = true
+rsrdp-core = { path = "../rsrdp-core" }
+rsrdp-platform = { path = "../rsrdp-platform" }
+ironrdp-connector.workspace = true
+ironrdp-tokio.workspace = true
+ironrdp-session.workspace = true
+ironrdp-pdu.workspace = true
+ironrdp-graphics.workspace = true
+ironrdp-input.workspace = true
+ironrdp-dvc.workspace = true
+ironrdp-displaycontrol.workspace = true
+ironrdp-rdpdr.workspace = true
+ironrdp-rdpsnd.workspace = true
+ironrdp-cliprdr.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring","tls12"] }
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+async-trait = "0.1"
+rcgen = "0.13"
+ironrdp-server.workspace = true
+
+[[test]]
+name = "protocol_loopback"
+path = "../../tests/protocol_loopback.rs"

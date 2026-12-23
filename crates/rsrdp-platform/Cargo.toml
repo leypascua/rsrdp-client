@@ -1,0 +1,29 @@
+[package]
+name = "rsrdp-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+uuid.workspace = true
+rune.workspace = true
+tempfile="3"
+ironrdp-rdpdr.workspace = true
+rsrdp-core={path="../rsrdp-core"}
+[[test]]
+name="persistence"
+path="../../tests/persistence.rs"
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation","Win32_System_Threading","Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse"] }
+ironrdp-rdpdr-native.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ironrdp-core.workspace = true
+ironrdp-pdu.workspace = true
+ironrdp-rdpdr-native.workspace = true
+ironrdp-svc.workspace = true
+parking_lot.workspace = true

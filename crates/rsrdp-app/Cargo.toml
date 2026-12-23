@@ -1,0 +1,43 @@
+[package]
+name = "rsrdp-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rsrdp-client"
+path = "src/main.rs"
+
+[dependencies]
+rsrdp-rdp = { path = "../rsrdp-rdp" }
+tokio.workspace = true
+parking_lot.workspace = true
+rune.workspace = true
+rune-kit.workspace = true
+rune-window.workspace = true
+uuid.workspace = true
+rsrdp-core = { path = "../rsrdp-core" }
+rsrdp-platform = { path = "../rsrdp-platform" }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+async-trait = "0.1"
+rcgen = "0.13"
+ironrdp-server.workspace = true
+ironrdp-connector.workspace = true
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring","tls12"] }
+
+[[test]]
+name = "ui_headless"
+path = "../../tests/ui_headless.rs"
+
+[[test]]
+name = "ui_session"
+path = "../../tests/ui_session.rs"

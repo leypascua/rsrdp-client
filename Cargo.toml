@@ -1,0 +1,67 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rsrdp-rdp",
+    "crates/rsrdp-app",
+    "crates/rsrdp-core",
+    "crates/rsrdp-platform",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99.1"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+# UI Framework (Rune dev pin - zero [patch.crates-io] needed)
+rune = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084" }
+rune-window = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084", default-features = false }
+
+# RDP Protocol Suite (IronRDP master pin)
+ironrdp-core = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-pdu = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-connector = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-session = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-graphics = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-input = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-dvc = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-displaycontrol = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-rdpdr = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-rdpdr-native = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-svc = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-rdpsnd = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-cliprdr = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-tokio = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157" }
+ironrdp-tls = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157", features = ["rustls"] }
+ironrdp-server = { git = "https://github.com/Devolutions/IronRDP", rev = "148a65df2f089d6ee436b2519f02b5dbb81ea157", default-features = false, features = ["helper", "rustls-ring"] }
+
+# Async, serialization, hashing
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "fs", "macros"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+uuid = { version = "1", features = ["v4", "serde"] }
+sha2 = "0.10"
+anyhow = "1"
+parking_lot = "0.12"
+
+[workspace.lints.clippy]
+too_many_lines = "deny"
+
+# Remote frames are decoded and composited on the CPU: unoptimized builds are unusably slow.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.dev.package.rsrdp-rdp]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

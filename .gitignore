@@ -1,0 +1,26 @@
+# Cargo build output. Keep Cargo.lock for reproducible application builds.
+/target/
+**/*.rs.bk
+
+# Local profiles, trust decisions, and transferred files
+/config.toml
+/known_hosts.toml
+/transfer-bridge/
+.env
+.env.*
+!.env.example
+
+# Local diagnostics and Rune captures
+*.log
+/hub.png
+/hub.json
+/workspace.png
+/workspace.json
+
+# Editors and operating systems
+/.idea/
+/.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini
